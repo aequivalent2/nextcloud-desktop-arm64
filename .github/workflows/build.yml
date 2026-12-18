@@ -116,10 +116,29 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\Qt
-          key: qt-6.11.1-arm64-msvc2022-shadertools-v5
+          key: qt-6.11.1-arm64-msvc2022-shadertools-v6
+
+      - name: Verify Qt cache
+        id: verify-qt
+        shell: pwsh
+        run: |
+          # Ein Cache-Hit garantiert nicht, dass Qt wirklich im Cache liegt
+          # (z.B. leerer/kaputter Cache). Dann trotzdem neu installieren.
+          # WebEngine gibt es im ARM64-Mirror nicht -> immer setzen, auch bei Cache-Hit.
+          echo "NO_WEBENGINE=1" >> $env:GITHUB_ENV
+          $qmake = Get-ChildItem "C:\Qt\6.11.1" -Recurse -Filter qmake*.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like "*arm64*" } | Select-Object -First 1
+          if ($qmake) {
+            Write-Host "Qt im Cache gefunden: $($qmake.FullName)"
+            echo "ok=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "Qt nicht (vollstaendig) vorhanden - Installation erforderlich."
+            if (Test-Path C:\Qt) { Get-ChildItem C:\Qt -Depth 1 | ForEach-Object { Write-Host "  $($_.FullName)" } }
+            echo "ok=false" >> $env:GITHUB_OUTPUT
+          }
 
       - name: Install 7-Zip (externer Extractor fuer aqt)
-        if: steps.cache-qt.outputs.cache-hit != 'true'
+        if: steps.verify-qt.outputs.ok != 'true'
         shell: pwsh
         run: |
           # aqtinstall nutzt standardmaessig py7zr zum Entpacken. py7zr bricht bei
@@ -138,7 +157,7 @@ jobs:
           }
 
       - name: Install Qt ARM64
-        if: steps.cache-qt.outputs.cache-hit != 'true'
+        if: steps.verify-qt.outputs.ok != 'true'
         shell: pwsh
         run: |
           # Qt WebEngine ist NICHT im öffentlichen ARM64-Mirror (download.qt.io/windows_arm64)
@@ -154,13 +173,17 @@ jobs:
             --modules qt5compat qtpositioning qtwebsockets qtshadertools `
             --external $sevenZip
           if ($LASTEXITCODE -ne 0) { throw "Qt-Installation fehlgeschlagen" }
+          if (-not (Test-Path "C:\Qt\6.11.1")) {
+            Get-ChildItem C:\Qt -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName)" }
+            throw "aqt meldet Erfolg, aber C:\Qt\6.11.1 fehlt"
+          }
 
       - name: Detect Qt ARM64 path
 
         shell: pwsh
         run: |
           $QtBase = "C:\Qt\6.11.1"
-          $QtDir = Get-ChildItem $QtBase -Directory |
+          $QtDir = Get-ChildItem $QtBase -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -like "*arm64*" } |
             Select-Object -First 1 -ExpandProperty FullName
           if (-not $QtDir) {
