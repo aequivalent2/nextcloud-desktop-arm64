@@ -429,6 +429,7 @@ jobs:
             -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_INSTALL_PREFIX=C:\build\nextcloud-arm64 `
+            -DBUILD_TESTING=OFF `
             "-DCMAKE_TOOLCHAIN_FILE=$QtToolchain" `
             "-DQT_CHAINLOAD_TOOLCHAIN_FILE=C:\build\vcpkg\scripts\buildsystems\vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=arm64-windows `
