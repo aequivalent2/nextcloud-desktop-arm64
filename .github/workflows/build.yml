@@ -116,7 +116,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\Qt
-          key: qt-6.11.1-arm64-msvc2022-shadertools-v6
+          key: qt-6.11.1-arm64-msvc2022-shadertools-webengine-v7
 
       - name: Verify Qt cache
         id: verify-qt
@@ -124,11 +124,11 @@ jobs:
         run: |
           # Ein Cache-Hit garantiert nicht, dass Qt wirklich im Cache liegt
           # (z.B. leerer/kaputter Cache). Dann trotzdem neu installieren.
-          # WebEngine gibt es im ARM64-Mirror nicht -> immer setzen, auch bei Cache-Hit.
-          echo "NO_WEBENGINE=1" >> $env:GITHUB_ENV
           $qmake = Get-ChildItem "C:\Qt\6.11.1" -Recurse -Filter qmake*.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -like "*arm64*" } | Select-Object -First 1
-          if ($qmake) {
+          $we = Get-ChildItem "C:\Qt\6.11.1" -Recurse -Directory -Filter Qt6WebEngineCore -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($qmake -and $we) {
             Write-Host "Qt im Cache gefunden: $($qmake.FullName)"
             echo "ok=true" >> $env:GITHUB_OUTPUT
           } else {
@@ -160,10 +160,6 @@ jobs:
         if: steps.verify-qt.outputs.ok != 'true'
         shell: pwsh
         run: |
-          # Qt WebEngine ist NICHT im öffentlichen ARM64-Mirror (download.qt.io/windows_arm64)
-          # verfügbar – nur über Qt Maintenance Tool mit Qt-Account. Build daher ohne WebEngine.
-          echo "NO_WEBENGINE=1" >> $env:GITHUB_ENV
-
           $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue)?.Source
           if (-not $sevenZip) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
           Write-Host "Nutze externen 7z-Extractor: $sevenZip"
@@ -176,13 +172,40 @@ jobs:
 
           python -m aqt install-qt windows_arm64 desktop 6.11.1 win64_msvc2022_arm64 `
             --outputdir C:\Qt `
-            --modules qt5compat qtpositioning qtwebsockets qtshadertools `
+            --modules qt5compat qtpositioning qtwebsockets qtshadertools qtwebchannel `
             --external $sevenZip
           if ($LASTEXITCODE -ne 0) { throw "Qt-Installation fehlgeschlagen" }
           if (-not (Test-Path "C:\Qt\6.11.1")) {
             Get-ChildItem C:\Qt -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName)" }
             throw "aqt meldet Erfolg, aber C:\Qt\6.11.1 fehlt"
           }
+
+          # ── Qt WebEngine ARM64 ──
+          # Liegt seit Qt 6.8 im separaten "extensions"-Repo, das aqt 3.3 fuer
+          # windows_arm64 nicht kennt -> Archiv direkt laden und entpacken.
+          $weRepo = "https://download.qt.io/online/qtsdkrepository/windows_arm64/extensions/qtwebengine/6111/msvc2022_arm64"
+          $weName = "extensions.qtwebengine.6111.win64_msvc2022_arm64"
+          [xml]$updates = (Invoke-WebRequest "$weRepo/Updates.xml" -UseBasicParsing).Content
+          $pkg = $updates.Updates.PackageUpdate | Where-Object { $_.Name -eq $weName }
+          if (-not $pkg) { throw "WebEngine-Paket $weName nicht in Updates.xml gefunden" }
+          $archive = "$($pkg.Version)$($pkg.DownloadableArchives.Trim())"
+          $url = "$weRepo/$weName/$archive"
+          $dest = "$env:RUNNER_TEMP\qtwebengine.7z"
+          Write-Host "Lade WebEngine: $url"
+          Invoke-WebRequest $url -OutFile $dest -UseBasicParsing
+          # .sha1 wird als application/x-7z-compressed ausgeliefert -> als Datei laden
+          Invoke-WebRequest "$url.sha1" -OutFile "$dest.sha1" -UseBasicParsing
+          $expected = ((Get-Content "$dest.sha1" -Raw).Trim() -split '\s+')[0]
+          Remove-Item "$dest.sha1"
+          $actual = (Get-FileHash $dest -Algorithm SHA1).Hash
+          if ($actual -ne $expected) { throw "SHA1 der WebEngine stimmt nicht: $actual != $expected" }
+          & $sevenZip x $dest "-oC:\Qt\6.11.1\msvc2022_arm64" -y -bso0 -bsp0
+          if ($LASTEXITCODE -ne 0) { throw "Entpacken der WebEngine fehlgeschlagen" }
+          Remove-Item $dest
+          if (-not (Test-Path "C:\Qt\6.11.1\msvc2022_arm64\lib\cmake\Qt6WebEngineCore")) {
+            throw "WebEngine entpackt, aber Qt6WebEngineCore fehlt"
+          }
+          Write-Host "Qt WebEngine ARM64 installiert"
 
       - name: Detect Qt ARM64 path
 
