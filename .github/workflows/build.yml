@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\build\nextcloud-arm64
-          key: nc-arm64-${{ steps.nc-version.outputs.version }}-qt6.11.1-v17
+          key: nc-arm64-${{ steps.nc-version.outputs.version }}-qt6.11.2-v17
 
       # ── Toolchain-Setup (nur bei Cache-Miss) ───────────────────────────────
       - name: Setup MSVC ARM64
@@ -115,7 +115,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: C:\Qt
-          key: qt-6.11.1-arm64-msvc2022-shadertools-v8
+          key: qt-6.11.2-arm64-msvc2022-shadertools-v8
 
       - name: Verify Qt cache
         id: verify-qt
@@ -123,7 +123,7 @@ jobs:
         run: |
           # Ein Cache-Hit garantiert nicht, dass Qt wirklich im Cache liegt
           # (z.B. leerer/kaputter Cache). Dann trotzdem neu installieren.
-          $qmake = Get-ChildItem "C:\Qt\6.11.1" -Recurse -Filter qmake*.exe -ErrorAction SilentlyContinue |
+          $qmake = Get-ChildItem "C:\Qt\6.11.2" -Recurse -Filter qmake*.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -like "*arm64*" } | Select-Object -First 1
           if ($qmake) {
             Write-Host "Qt im Cache gefunden: $($qmake.FullName)"
@@ -165,16 +165,16 @@ jobs:
           # Zielverzeichnis anzulegen -> "Cannot create output directory ... already
           # exists" (Race Condition). Danach stuerzt aqt mit einem TypeError ab.
           # Verzeichnis daher vorab anlegen.
-          New-Item -ItemType Directory -Force "C:\Qt\6.11.1\msvc2022_arm64" | Out-Null
+          New-Item -ItemType Directory -Force "C:\Qt\6.11.2\msvc2022_arm64" | Out-Null
 
-          python -m aqt install-qt windows_arm64 desktop 6.11.1 win64_msvc2022_arm64 `
+          python -m aqt install-qt windows_arm64 desktop 6.11.2 win64_msvc2022_arm64 `
             --outputdir C:\Qt `
             --modules qt5compat qtpositioning qtwebsockets qtshadertools `
             --external $sevenZip
           if ($LASTEXITCODE -ne 0) { throw "Qt-Installation fehlgeschlagen" }
-          if (-not (Test-Path "C:\Qt\6.11.1")) {
+          if (-not (Test-Path "C:\Qt\6.11.2")) {
             Get-ChildItem C:\Qt -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName)" }
-            throw "aqt meldet Erfolg, aber C:\Qt\6.11.1 fehlt"
+            throw "aqt meldet Erfolg, aber C:\Qt\6.11.2 fehlt"
           }
 
       - name: Save Qt ARM64 cache
@@ -188,7 +188,7 @@ jobs:
 
         shell: pwsh
         run: |
-          $QtBase = "C:\Qt\6.11.1"
+          $QtBase = "C:\Qt\6.11.2"
           $QtDir = Get-ChildItem $QtBase -Directory -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -like "*arm64*" } |
             Select-Object -First 1 -ExpandProperty FullName
@@ -354,7 +354,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: C:\build\deps-arm64
-          key: deps-arm64-qt6.11.1-v7
+          key: deps-arm64-qt6.11.2-v7
 
       - name: Build Dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'

@@ -19,7 +19,7 @@ Dieser Build wurde vollständig nativ für ARM64 kompiliert – keine Emulation.
 
 Technische Details
 Komponente	Version
-Qt	6.11.1 ARM64
+Qt	6.11.2 ARM64
 OpenSSL	3.3.x ARM64
 Compiler	MSVC 2026 ARM64
 libp11	0.4.12 ARM64
