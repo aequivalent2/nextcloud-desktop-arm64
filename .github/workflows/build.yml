@@ -168,6 +168,12 @@ jobs:
           if (-not $sevenZip) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
           Write-Host "Nutze externen 7z-Extractor: $sevenZip"
 
+          # aqt entpackt parallel. Mehrere 7z-Prozesse versuchen gleichzeitig das
+          # Zielverzeichnis anzulegen -> "Cannot create output directory ... already
+          # exists" (Race Condition). Danach stuerzt aqt mit einem TypeError ab.
+          # Verzeichnis daher vorab anlegen.
+          New-Item -ItemType Directory -Force "C:\Qt\6.11.1\msvc2022_arm64" | Out-Null
+
           python -m aqt install-qt windows_arm64 desktop 6.11.1 win64_msvc2022_arm64 `
             --outputdir C:\Qt `
             --modules qt5compat qtpositioning qtwebsockets qtshadertools `
