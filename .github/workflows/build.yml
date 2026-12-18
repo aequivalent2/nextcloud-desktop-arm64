@@ -577,12 +577,12 @@ jobs:
           Write-Host "WIX=$wixBase"
 
           # make-msi.bat: x64 → arm64 + NCMsiHelper entfernen (kein ARM64-WiX-SDK)
+          # RegistryCleanupCustomAction.wxs bleibt drin: reine VBScript-Actions (kein
+          # natives DLL), laeuft auf ARM64 und raeumt Autostart/Registry beim Deinstallieren auf.
           $batFile = "$msiDir\make-msi.bat"
           $bat = (Get-Content $batFile -Raw) -replace 'set BuildArch=x64', 'set BuildArch=arm64'
           $bat = $bat -replace '\s+NCMsiHelper\.wxs', ''
           $bat = $bat -replace '\s+NCMsiHelper\.wixobj', ''
-          $bat = $bat -replace '\s+RegistryCleanupCustomAction\.wxs', ''
-          $bat = $bat -replace '\s+RegistryCleanupCustomAction\.wixobj', ''
           Set-Content $batFile $bat -Encoding ASCII
           Write-Host "make-msi.bat: ARM64 + NCMsiHelper entfernt"
 
@@ -594,7 +594,6 @@ jobs:
           $wxs = $wxs -replace '\s*<SetProperty Id="RemoveNavigationPaneEntries"[^/]*/>', ''
           $wxs = $wxs -replace '\s*<Custom Action="ExecNsisUninstaller"[^>]*>[^<]*</Custom>', ''
           $wxs = $wxs -replace '\s*<Custom Action="RemoveNavigationPaneEntries"[^>]*>[^<]*</Custom>', ''
-          $wxs = $wxs -replace '\s*<Custom Action="RegistryCleanupCustomAction"[^>]*>[^<]*</Custom>', ''
           Set-Content $ncwxs $wxs -Encoding UTF8
           Write-Host "Nextcloud.wxs: NCMsiHelper-Referenzen bereinigt"
 
