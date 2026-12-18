@@ -1,3 +1,8 @@
+# Jeder fehlgeschlagene native Befehl (cmake, nmake, perl, git ...) bricht ab.
+# Wichtig, weil das Ergebnis direkt danach gecacht wird.
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+
 Write-Host "Building dependencies for ARM64..."
 
 # Qt-Pfad aus Umgebungsvariable (wird vom Workflow gesetzt)

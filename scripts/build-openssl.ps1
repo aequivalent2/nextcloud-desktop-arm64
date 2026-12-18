@@ -1,5 +1,10 @@
 param([string]$Version = "openssl-3.3")
 
+# Jeder fehlgeschlagene native Befehl (cmake, nmake, perl, git ...) bricht ab.
+# Wichtig, weil das Ergebnis direkt danach gecacht wird.
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+
 Write-Host "Building OpenSSL $Version for ARM64..."
 
 git clone https://github.com/openssl/openssl.git -b $Version C:\build\openssl-src
