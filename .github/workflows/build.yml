@@ -115,7 +115,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: C:\Qt
-          key: qt-6.11.1-arm64-msvc2022-shadertools-webengine-v7
+          key: qt-6.11.1-arm64-msvc2022-shadertools-v8
 
       - name: Verify Qt cache
         id: verify-qt
@@ -125,9 +125,7 @@ jobs:
           # (z.B. leerer/kaputter Cache). Dann trotzdem neu installieren.
           $qmake = Get-ChildItem "C:\Qt\6.11.1" -Recurse -Filter qmake*.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -like "*arm64*" } | Select-Object -First 1
-          $we = Get-ChildItem "C:\Qt\6.11.1" -Recurse -Directory -Filter Qt6WebEngineCore -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-          if ($qmake -and $we) {
+          if ($qmake) {
             Write-Host "Qt im Cache gefunden: $($qmake.FullName)"
             echo "ok=true" >> $env:GITHUB_OUTPUT
           } else {
@@ -171,40 +169,13 @@ jobs:
 
           python -m aqt install-qt windows_arm64 desktop 6.11.1 win64_msvc2022_arm64 `
             --outputdir C:\Qt `
-            --modules qt5compat qtpositioning qtwebsockets qtshadertools qtwebchannel `
+            --modules qt5compat qtpositioning qtwebsockets qtshadertools `
             --external $sevenZip
           if ($LASTEXITCODE -ne 0) { throw "Qt-Installation fehlgeschlagen" }
           if (-not (Test-Path "C:\Qt\6.11.1")) {
             Get-ChildItem C:\Qt -Depth 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName)" }
             throw "aqt meldet Erfolg, aber C:\Qt\6.11.1 fehlt"
           }
-
-          # ── Qt WebEngine ARM64 ──
-          # Liegt seit Qt 6.8 im separaten "extensions"-Repo, das aqt 3.3 fuer
-          # windows_arm64 nicht kennt -> Archiv direkt laden und entpacken.
-          $weRepo = "https://download.qt.io/online/qtsdkrepository/windows_arm64/extensions/qtwebengine/6111/msvc2022_arm64"
-          $weName = "extensions.qtwebengine.6111.win64_msvc2022_arm64"
-          [xml]$updates = (Invoke-WebRequest "$weRepo/Updates.xml" -UseBasicParsing).Content
-          $pkg = $updates.Updates.PackageUpdate | Where-Object { $_.Name -eq $weName }
-          if (-not $pkg) { throw "WebEngine-Paket $weName nicht in Updates.xml gefunden" }
-          $archive = "$($pkg.Version)$($pkg.DownloadableArchives.Trim())"
-          $url = "$weRepo/$weName/$archive"
-          $dest = "$env:RUNNER_TEMP\qtwebengine.7z"
-          Write-Host "Lade WebEngine: $url"
-          Invoke-WebRequest $url -OutFile $dest -UseBasicParsing
-          # .sha1 wird als application/x-7z-compressed ausgeliefert -> als Datei laden
-          Invoke-WebRequest "$url.sha1" -OutFile "$dest.sha1" -UseBasicParsing
-          $expected = ((Get-Content "$dest.sha1" -Raw).Trim() -split '\s+')[0]
-          Remove-Item "$dest.sha1"
-          $actual = (Get-FileHash $dest -Algorithm SHA1).Hash
-          if ($actual -ne $expected) { throw "SHA1 der WebEngine stimmt nicht: $actual != $expected" }
-          & $sevenZip x $dest "-oC:\Qt\6.11.1\msvc2022_arm64" -y -bso0 -bsp0
-          if ($LASTEXITCODE -ne 0) { throw "Entpacken der WebEngine fehlgeschlagen" }
-          Remove-Item $dest
-          if (-not (Test-Path "C:\Qt\6.11.1\msvc2022_arm64\lib\cmake\Qt6WebEngineCore")) {
-            throw "WebEngine entpackt, aber Qt6WebEngineCore fehlt"
-          }
-          Write-Host "Qt WebEngine ARM64 installiert"
 
       - name: Save Qt ARM64 cache
         if: steps.verify-qt.outputs.ok != 'true' && steps.cache-qt.outputs.cache-hit != 'true'
@@ -418,19 +389,6 @@ jobs:
           Set-Location C:\build\nextcloud-src
           Copy-Item $env:GITHUB_WORKSPACE\patches\libp11-headers\* src\libsync\
 
-          # 001-cmake-optional-type.patch als -replace statt "git apply":
-          # git apply scheitert auf dem Windows-Runner zuverlässig an CRLF/Checkout-
-          # Eigenheiten (Inhalt selbst stimmt mit dem Upstream-Release überein,
-          # siehe Analyse vom 2026-07-28) - gleiches Muster wie die restlichen
-          # Patches unten, daher hier konsistent auf -replace umgestellt.
-          # Achtung: im Replacement-String ist "${...}" fuer .NET-Regex eine
-          # Named-Group-Referenz - deshalb "$" dort als "$$" escapen, sonst
-          # wirft -replace "Reference to undefined group name".
-          (Get-Content "CMakeLists.txt" -Raw) `
-            -replace 'find_package\(Qt\$\{QT_VERSION_MAJOR\}WebEngineCore \$\{REQUIRED_QT_VERSION\} CONFIG QUIET\)',
-                     'find_package(Qt$${QT_VERSION_MAJOR}WebEngineCore $${REQUIRED_QT_VERSION} CONFIG)' |
-            Set-Content "CMakeLists.txt"
-
           (Get-Content "CMakeLists.txt") `
             -replace 'pkg_check_modules\(OPENSC-LIBP11 libp11 REQUIRED IMPORTED_TARGET\)',
                      'pkg_check_modules(OPENSC-LIBP11 libp11 QUIET IMPORTED_TARGET)' |
@@ -466,24 +424,6 @@ jobs:
             Where-Object { $_ -notlike '*Strawberry\c*' }) -join ';'
           New-Item -ItemType Directory -Force C:\build\nextcloud-build | Out-Null
           $prefixPath = "C:/build/deps-arm64/ecm;C:/build/deps-arm64/qtkeychain;C:/build/deps-arm64/kf6archive;C:/build/deps-arm64/kf6guiaddons;C:/build/deps-arm64/kdsingleapp"
-          $webEngineArgs = @()
-          if ($env:NO_WEBENGINE -eq "1") {
-            Write-Warning "Konfiguriere ohne WebEngine"
-            $webEngineArgs = @("-DBUILD_WITH_WEBENGINE=OFF")
-          } else {
-            $weCore = "$env:QT_ARM64_DIR\lib\cmake\Qt6WebEngineCore"
-            if (Test-Path $weCore) {
-              Write-Host "WebEngine gefunden – wird aktiviert"
-              $webEngineArgs = @(
-                "-DBUILD_WITH_WEBENGINE=ON",
-                "-DQt6WebEngineCore_DIR=$weCore",
-                "-DQt6WebEngineWidgets_DIR=$env:QT_ARM64_DIR\lib\cmake\Qt6WebEngineWidgets"
-              )
-            } else {
-              Write-Warning "WebEngine-Verzeichnis nicht gefunden – Build ohne WebEngine"
-              $webEngineArgs = @("-DBUILD_WITH_WEBENGINE=OFF")
-            }
-          }
           cmake C:\build\nextcloud-src `
             -B C:\build\nextcloud-build `
             -G Ninja `
@@ -500,8 +440,7 @@ jobs:
             "-DSQLite3_INCLUDE_DIR=C:\build\vcpkg\installed\arm64-windows\include" `
             "-DSQLite3_LIBRARY=C:\build\vcpkg\installed\arm64-windows\lib\sqlite3.lib" `
             "-DZLIB_LIBRARY=C:\build\vcpkg\installed\arm64-windows\lib\z.lib" `
-            "-DZLIB_INCLUDE_DIR=C:\build\vcpkg\installed\arm64-windows\include" `
-            @webEngineArgs
+            "-DZLIB_INCLUDE_DIR=C:\build\vcpkg\installed\arm64-windows\include"
 
       - name: Build
 
@@ -543,18 +482,6 @@ jobs:
             "$BinDir\nextcloud.exe" 2>&1
           if ($LASTEXITCODE -ne 0) {
             Write-Warning "windeployqt exit $LASTEXITCODE (Warnings ignoriert – prüfe ob nextcloud.exe deploybar ist)"
-          }
-
-          # QtWebEngineProcess.exe + Ressourcen (für OAuth-Flow und WebView)
-          $weProcess = "$env:QT_ARM64_DIR\bin\QtWebEngineProcess.exe"
-          if (Test-Path $weProcess) {
-            Copy-Item $weProcess "$BinDir\" -Force
-            Write-Host "QtWebEngineProcess.exe deployed"
-            # WebEngine-Ressourcen
-            @("resources", "translations\qtwebengine_locales") | ForEach-Object {
-              $src = "$env:QT_ARM64_DIR\$_"
-              if (Test-Path $src) { Copy-Item $src "$BinDir\" -Recurse -Force }
-            }
           }
 
           Copy-Item C:\build\libp11-arm64\libp11.dll "$BinDir\" -Force
