@@ -1,6 +1,11 @@
 Write-Host "Building libp11 for ARM64..."
 
-git clone https://github.com/OpenSC/libp11.git C:\build\libp11-src
+# Feste Release-Version statt master: upstream aendert die Dateistruktur
+# (0.4.21 hat p11_eddsa/falcon/mldsa/slhdsa.c in p11_rawkey.c zusammengefasst).
+# Bei einem Update die Quelldateiliste unten und den Cache-Key in build.yml anpassen.
+$Libp11Version = "0.4.21"
+git clone --depth 1 --branch "libp11-$Libp11Version" https://github.com/OpenSC/libp11.git C:\build\libp11-src
+if ($LASTEXITCODE -ne 0) { throw "libp11-Clone fehlgeschlagen" }
 Set-Location C:\build\libp11-src\src
 
 $cl = "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\bin\Hostarm64\arm64\cl.exe"
@@ -10,10 +15,10 @@ $env:CXX = $cl
 cl.exe /nologo /W3 /MT /O2 /D_WIN32_WINNT=0x0600 /DWIN32_LEAN_AND_MEAN `
     /DWIN32 /D_WINDOWS /I"C:\build\openssl-arm64\include" /I"." `
     /c eng_back.c eng_err.c eng_front.c libpkcs11.c p11_atfork.c `
-       p11_attr.c p11_cert.c p11_ckr.c p11_ec.c p11_eddsa.c p11_err.c `
-       p11_falcon.c p11_mldsa.c p11_slhdsa.c `
+       p11_attr.c p11_cert.c p11_ckr.c p11_ec.c p11_err.c `
        p11_front.c p11_key.c p11_load.c p11_misc.c p11_pkey.c `
-       p11_rsa.c p11_slot.c util_uri.c
+       p11_rawkey.c p11_rsa.c p11_slot.c util_uri.c
+if ($LASTEXITCODE -ne 0) { throw "libp11-Kompilierung fehlgeschlagen (Exit $LASTEXITCODE)" }
 
 mkdir -Force C:\build\libp11-arm64
 
@@ -65,7 +70,7 @@ includedir=`${prefix}
 
 Name: libp11
 Description: PKCS11 library
-Version: 0.4.12
+Version: $Libp11Version
 Libs: -L`${prefix} -lp11
 Cflags: -I`${prefix}
 "@ | Set-Content C:\build\libp11-arm64\libp11.pc
